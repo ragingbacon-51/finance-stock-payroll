@@ -26,19 +26,18 @@ def _require_view_permission(user):
     if not any(
         user.has_perm(permission)
         for permission in (
-            'payroll.view_payroll',
-            'payroll.prepare_payroll',
-            'payroll.approve_payroll',
-            'payroll.record_payroll_payment',
+            "payroll.view_payroll",
+            "payroll.prepare_payroll",
+            "payroll.approve_payroll",
+            "payroll.record_payroll_payment",
         )
     ):
         raise PermissionDenied
 
 
 def _can_edit_run(user, run):
-    return user.has_perm('payroll.prepare_payroll') and (
-        user.pk == run.prepared_by_id
-        or user.has_perm('payroll.manage_all_payroll')
+    return user.has_perm("payroll.prepare_payroll") and (
+        user.pk == run.prepared_by_id or user.has_perm("payroll.manage_all_payroll")
     )
 
 
@@ -47,48 +46,48 @@ def payroll_list(request):
     _require_view_permission(request.user)
     return render(
         request,
-        'payroll/payroll_list.html',
+        "payroll/payroll_list.html",
         {
-            'runs': PayrollRun.objects.select_related(
-                'prepared_by',
-                'reviewed_by',
-                'paid_by',
+            "runs": PayrollRun.objects.select_related(
+                "prepared_by",
+                "reviewed_by",
+                "paid_by",
             ),
-            'can_prepare': request.user.has_perm('payroll.prepare_payroll'),
+            "can_prepare": request.user.has_perm("payroll.prepare_payroll"),
         },
     )
 
 
 @login_required
 def payroll_create(request):
-    _require_permission(request.user, 'payroll.prepare_payroll')
-    if request.method == 'POST':
+    _require_permission(request.user, "payroll.prepare_payroll")
+    if request.method == "POST":
         form = PayrollRunForm(request.POST)
         if form.is_valid():
             try:
                 with transaction.atomic():
                     run = create_payroll_run(
-                        year=form.cleaned_data['year'],
-                        month=form.cleaned_data['month'],
-                        currency_code=form.cleaned_data['currency_code'],
+                        year=form.cleaned_data["year"],
+                        month=form.cleaned_data["month"],
+                        currency_code=form.cleaned_data["currency_code"],
                         prepared_by=request.user,
                     )
                     AuditLog.objects.create(
                         user=request.user,
-                        action='created',
-                        model_name='PayrollRun',
+                        action="created",
+                        model_name="PayrollRun",
                         object_id=run.pk,
-                        details=f'Payroll run {run.period_label} created.',
+                        details=f"Payroll run {run.period_label} created.",
                     )
             except ValidationError as error:
                 form.add_error(None, error.messages[0])
             else:
-                messages.success(request, 'Payroll draft created.')
-                return redirect('payroll:detail', pk=run.pk)
+                messages.success(request, "Payroll draft created.")
+                return redirect("payroll:detail", pk=run.pk)
     else:
         form = PayrollRunForm()
 
-    return render(request, 'payroll/payroll_form.html', {'form': form})
+    return render(request, "payroll/payroll_form.html", {"form": form})
 
 
 @login_required
@@ -96,11 +95,11 @@ def payroll_detail(request, pk):
     _require_view_permission(request.user)
     run = get_object_or_404(
         PayrollRun.objects.select_related(
-            'prepared_by',
-            'approved_by',
-            'reviewed_by',
-            'paid_by',
-        ).prefetch_related('lines__employee'),
+            "prepared_by",
+            "approved_by",
+            "reviewed_by",
+            "paid_by",
+        ).prefetch_related("lines__employee"),
         pk=pk,
     )
     can_edit = _can_edit_run(request.user, run) and run.status in (
@@ -109,16 +108,16 @@ def payroll_detail(request, pk):
     )
     return render(
         request,
-        'payroll/payroll_detail.html',
+        "payroll/payroll_detail.html",
         {
-            'run': run,
-            'lines': run.lines.all(),
-            'can_edit': can_edit,
-            'can_submit': can_edit,
-            'can_review': request.user.has_perm('payroll.approve_payroll')
+            "run": run,
+            "lines": run.lines.all(),
+            "can_edit": can_edit,
+            "can_submit": can_edit,
+            "can_review": request.user.has_perm("payroll.approve_payroll")
             and run.status == PayrollRun.Status.SUBMITTED
             and run.prepared_by_id != request.user.pk,
-            'can_pay': request.user.has_perm('payroll.record_payroll_payment')
+            "can_pay": request.user.has_perm("payroll.record_payroll_payment")
             and run.status == PayrollRun.Status.APPROVED,
         },
     )
@@ -126,8 +125,8 @@ def payroll_detail(request, pk):
 
 @login_required
 def payroll_update(request, pk):
-    _require_permission(request.user, 'payroll.prepare_payroll')
-    if request.method == 'POST':
+    _require_permission(request.user, "payroll.prepare_payroll")
+    if request.method == "POST":
         with transaction.atomic():
             run = get_object_or_404(
                 PayrollRun.objects.select_for_update(),
@@ -149,35 +148,32 @@ def payroll_update(request, pk):
                         continue
                     fields = form.cleaned_data
                     changed_amounts = []
-                    for field_name in ('additions', 'deductions'):
+                    for field_name in ("additions", "deductions"):
                         if field_name in form.changed_data:
                             changed_amounts.append(
-                                f'{field_name} {form.instance.employee.employee_number}: '
-                                f'{getattr(form.instance, field_name)} to '
-                                f'{fields[field_name]}'
+                                f"{field_name} {form.instance.employee.employee_number}: "
+                                f"{getattr(form.instance, field_name)} to "
+                                f"{fields[field_name]}"
                             )
                     if changed_amounts:
                         changes.extend(changed_amounts)
-                    elif 'adjustment_note' in form.changed_data:
+                    elif "adjustment_note" in form.changed_data:
                         changes.append(
-                            f'adjustment explanation updated for '
-                            f'{form.instance.employee.employee_number}'
+                            f"adjustment explanation updated for "
+                            f"{form.instance.employee.employee_number}"
                         )
 
                 formset.save()
                 if changes:
                     AuditLog.objects.create(
                         user=request.user,
-                        action='updated',
-                        model_name='PayrollRun',
+                        action="updated",
+                        model_name="PayrollRun",
                         object_id=run.pk,
-                        details=(
-                            f'Payroll {run.period_label} changes: '
-                            f'{"; ".join(changes)}.'
-                        ),
+                        details=(f"Payroll {run.period_label} changes: " f'{"; ".join(changes)}.'),
                     )
-                messages.success(request, 'Payroll adjustments saved.')
-                return redirect('payroll:detail', pk=run.pk)
+                messages.success(request, "Payroll adjustments saved.")
+                return redirect("payroll:detail", pk=run.pk)
     else:
         run = get_object_or_404(PayrollRun, pk=pk)
         if not _can_edit_run(request.user, run):
@@ -191,15 +187,15 @@ def payroll_update(request, pk):
 
     return render(
         request,
-        'payroll/payroll_adjustments.html',
-        {'run': run, 'formset': formset},
+        "payroll/payroll_adjustments.html",
+        {"run": run, "formset": formset},
     )
 
 
 @login_required
 @require_POST
 def payroll_submit(request, pk):
-    _require_permission(request.user, 'payroll.prepare_payroll')
+    _require_permission(request.user, "payroll.prepare_payroll")
     with transaction.atomic():
         run = get_object_or_404(PayrollRun.objects.select_for_update(), pk=pk)
         if not _can_edit_run(request.user, run):
@@ -208,63 +204,63 @@ def payroll_submit(request, pk):
             run.submit()
         except ValidationError as error:
             messages.error(request, error.messages[0])
-            return redirect('payroll:detail', pk=run.pk)
+            return redirect("payroll:detail", pk=run.pk)
         AuditLog.objects.create(
             user=request.user,
-            action='submitted',
-            model_name='PayrollRun',
+            action="submitted",
+            model_name="PayrollRun",
             object_id=run.pk,
-            details=f'Payroll run {run.period_label} submitted for approval.',
+            details=f"Payroll run {run.period_label} submitted for approval.",
         )
-    messages.success(request, 'Payroll submitted for approval.')
-    return redirect('payroll:detail', pk=run.pk)
+    messages.success(request, "Payroll submitted for approval.")
+    return redirect("payroll:detail", pk=run.pk)
 
 
 @login_required
 @require_POST
 def payroll_review(request, pk):
-    _require_permission(request.user, 'payroll.approve_payroll')
-    action = request.POST.get('action')
+    _require_permission(request.user, "payroll.approve_payroll")
+    action = request.POST.get("action")
     form = PayrollReviewForm(request.POST)
     if not form.is_valid():
-        messages.error(request, 'The review note is too long.')
-        return redirect('payroll:detail', pk=pk)
+        messages.error(request, "The review note is too long.")
+        return redirect("payroll:detail", pk=pk)
 
     with transaction.atomic():
         run = get_object_or_404(PayrollRun.objects.select_for_update(), pk=pk)
         try:
-            if action == 'approve':
+            if action == "approve":
                 run.approve(request.user)
-                audit_action = 'approved'
-            elif action == 'reject':
-                run.reject(request.user, form.cleaned_data['review_note'])
-                audit_action = 'returned'
+                audit_action = "approved"
+            elif action == "reject":
+                run.reject(request.user, form.cleaned_data["review_note"])
+                audit_action = "returned"
             else:
-                messages.error(request, 'Choose approve or return for changes.')
-                return redirect('payroll:detail', pk=run.pk)
+                messages.error(request, "Choose approve or return for changes.")
+                return redirect("payroll:detail", pk=run.pk)
         except ValidationError as error:
             messages.error(request, error.messages[0])
-            return redirect('payroll:detail', pk=run.pk)
+            return redirect("payroll:detail", pk=run.pk)
         AuditLog.objects.create(
             user=request.user,
             action=audit_action,
-            model_name='PayrollRun',
+            model_name="PayrollRun",
             object_id=run.pk,
-            details=f'Payroll run {run.period_label} {audit_action}.',
+            details=f"Payroll run {run.period_label} {audit_action}.",
         )
 
-    messages.success(request, f'Payroll {audit_action}.')
-    return redirect('payroll:detail', pk=run.pk)
+    messages.success(request, f"Payroll {audit_action}.")
+    return redirect("payroll:detail", pk=run.pk)
 
 
 @login_required
 @require_POST
 def payroll_record_payment(request, pk):
-    _require_permission(request.user, 'payroll.record_payroll_payment')
+    _require_permission(request.user, "payroll.record_payroll_payment")
     form = PayrollPaymentForm(request.POST)
     if not form.is_valid():
-        messages.error(request, 'Enter a payment reference of 120 characters or fewer.')
-        return redirect('payroll:detail', pk=pk)
+        messages.error(request, "Enter a payment reference of 120 characters or fewer.")
+        return redirect("payroll:detail", pk=pk)
 
     with transaction.atomic():
         run = get_object_or_404(PayrollRun.objects.select_for_update(), pk=pk)
@@ -272,27 +268,27 @@ def payroll_record_payment(request, pk):
             with transaction.atomic():
                 run.record_payment(
                     request.user,
-                    form.cleaned_data['payment_reference'],
+                    form.cleaned_data["payment_reference"],
                 )
         except ValidationError as error:
             messages.error(request, error.messages[0])
-            return redirect('payroll:detail', pk=run.pk)
+            return redirect("payroll:detail", pk=run.pk)
         except IntegrityError:
             messages.error(
                 request,
-                'That payment reference has already been used; no payment was recorded.',
+                "That payment reference has already been used; no payment was recorded.",
             )
-            return redirect('payroll:detail', pk=run.pk)
+            return redirect("payroll:detail", pk=run.pk)
         AuditLog.objects.create(
             user=request.user,
-            action='paid',
-            model_name='PayrollRun',
+            action="paid",
+            model_name="PayrollRun",
             object_id=run.pk,
             details=(
-                f'Payroll run {run.period_label} marked paid; '
-                f'reference {run.payment_reference}.'
+                f"Payroll run {run.period_label} marked paid; "
+                f"reference {run.payment_reference}."
             ),
         )
 
-    messages.success(request, 'Payroll payment recorded.')
-    return redirect('payroll:detail', pk=run.pk)
+    messages.success(request, "Payroll payment recorded.")
+    return redirect("payroll:detail", pk=run.pk)

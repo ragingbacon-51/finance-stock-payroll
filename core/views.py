@@ -2,8 +2,8 @@ from django.shortcuts import render
 
 
 def home(request):
-    return render(request, 'core/home.html')
+    return render(request, "core/home.html")
 
 
 def privacy(request):
-    return render(request, 'core/privacy.html')
+    return render(request, "core/privacy.html")

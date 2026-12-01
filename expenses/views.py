@@ -15,11 +15,11 @@ from .models import Expense
 
 
 def _can_review(user):
-    return user.has_perm('expenses.review_expense')
+    return user.has_perm("expenses.review_expense")
 
 
 def _visible_expenses(user):
-    expenses = Expense.objects.select_related('submitted_by', 'reviewed_by')
+    expenses = Expense.objects.select_related("submitted_by", "reviewed_by")
     if _can_review(user):
         return expenses
     return expenses.filter(submitted_by=user)
@@ -29,17 +29,17 @@ def _visible_expenses(user):
 def expense_list(request):
     return render(
         request,
-        'expenses/expense_list.html',
+        "expenses/expense_list.html",
         {
-            'expenses': _visible_expenses(request.user),
-            'can_review': _can_review(request.user),
+            "expenses": _visible_expenses(request.user),
+            "can_review": _can_review(request.user),
         },
     )
 
 
 @login_required
 def expense_create(request):
-    if request.method == 'POST':
+    if request.method == "POST":
         form = ExpenseForm(request.POST, request.FILES)
         if form.is_valid():
             with transaction.atomic():
@@ -48,17 +48,17 @@ def expense_create(request):
                 expense.save()
                 AuditLog.objects.create(
                     user=request.user,
-                    action='submitted',
-                    model_name='Expense',
+                    action="submitted",
+                    model_name="Expense",
                     object_id=expense.pk,
-                    details=f'Expense {expense.pk} submitted for review.',
+                    details=f"Expense {expense.pk} submitted for review.",
                 )
-            messages.success(request, 'Expense submitted for review.')
-            return redirect('expenses:detail', pk=expense.pk)
+            messages.success(request, "Expense submitted for review.")
+            return redirect("expenses:detail", pk=expense.pk)
     else:
         form = ExpenseForm()
 
-    return render(request, 'expenses/expense_form.html', {'form': form})
+    return render(request, "expenses/expense_form.html", {"form": form})
 
 
 @login_required
@@ -66,10 +66,10 @@ def expense_detail(request, pk):
     expense = get_object_or_404(_visible_expenses(request.user), pk=pk)
     return render(
         request,
-        'expenses/expense_detail.html',
+        "expenses/expense_detail.html",
         {
-            'expense': expense,
-            'can_review': _can_review(request.user),
+            "expense": expense,
+            "can_review": _can_review(request.user),
         },
     )
 
@@ -78,14 +78,14 @@ def expense_detail(request, pk):
 def receipt_download(request, pk):
     expense = get_object_or_404(_visible_expenses(request.user), pk=pk)
     if not expense.receipt:
-        raise Http404('No receipt was uploaded for this expense.')
+        raise Http404("No receipt was uploaded for this expense.")
 
     extension = Path(expense.receipt.name).suffix.lower()
     return FileResponse(
-        expense.receipt.open('rb'),
+        expense.receipt.open("rb"),
         as_attachment=True,
-        filename=f'expense-{expense.pk}{extension}',
-        content_type='application/octet-stream',
+        filename=f"expense-{expense.pk}{extension}",
+        content_type="application/octet-stream",
     )
 
 
@@ -95,8 +95,8 @@ def expense_review(request, pk):
     if not _can_review(request.user):
         raise PermissionDenied
 
-    action = request.POST.get('action')
-    note = request.POST.get('review_note', '')
+    action = request.POST.get("action")
+    note = request.POST.get("review_note", "")
 
     with transaction.atomic():
         expense = get_object_or_404(
@@ -104,26 +104,26 @@ def expense_review(request, pk):
             pk=pk,
         )
         try:
-            if action == 'approve':
+            if action == "approve":
                 expense.approve(request.user, note)
-                audit_action = 'approved'
-            elif action == 'reject':
+                audit_action = "approved"
+            elif action == "reject":
                 expense.reject(request.user, note)
-                audit_action = 'rejected'
+                audit_action = "rejected"
             else:
-                messages.error(request, 'Choose approve or reject.')
-                return redirect('expenses:detail', pk=expense.pk)
+                messages.error(request, "Choose approve or reject.")
+                return redirect("expenses:detail", pk=expense.pk)
         except ValidationError as error:
             messages.error(request, error.messages[0])
-            return redirect('expenses:detail', pk=expense.pk)
+            return redirect("expenses:detail", pk=expense.pk)
 
         AuditLog.objects.create(
             user=request.user,
             action=audit_action,
-            model_name='Expense',
+            model_name="Expense",
             object_id=expense.pk,
-            details=f'Expense {expense.pk} {audit_action}.',
+            details=f"Expense {expense.pk} {audit_action}.",
         )
 
-    messages.success(request, f'Expense {audit_action}.')
-    return redirect('expenses:detail', pk=expense.pk)
+    messages.success(request, f"Expense {audit_action}.")
+    return redirect("expenses:detail", pk=expense.pk)
