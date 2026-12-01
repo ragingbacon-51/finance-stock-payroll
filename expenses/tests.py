@@ -71,7 +71,9 @@ class ExpenseWorkflowTests(TestCase):
         self.assertEqual(download.status_code, 200)
         self.assertEqual(download["Content-Type"], "application/octet-stream")
         self.assertIn("attachment", download["Content-Disposition"])
-        download.close()
+        # Consuming the stream closes the file; calling close() directly would close the
+        # database connection on PostgreSQL.
+        self.assertEqual(b"".join(download.streaming_content), b"\x89PNG\r\n\x1a\nreceipt data")
 
     def test_other_submitter_cannot_view_expense_or_receipt(self):
         expense = self.create_expense()
