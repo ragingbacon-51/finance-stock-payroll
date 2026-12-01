@@ -97,6 +97,68 @@ class PayrollWorkflowTests(TestCase):
         self.assertEqual(line.deductions, Decimal("250.00"))
         self.assertEqual(line.net_pay, Decimal("51250.00"))
 
+    def post_adjustments(self, run, line, **values):
+        self.client.force_login(self.accountant)
+        prefix = self.client.get(reverse("payroll:update", args=[run.pk])).context["formset"].prefix
+        data = {
+            f"{prefix}-TOTAL_FORMS": "1",
+            f"{prefix}-INITIAL_FORMS": "1",
+            f"{prefix}-MIN_NUM_FORMS": "0",
+            f"{prefix}-MAX_NUM_FORMS": "1000",
+            f"{prefix}-0-id": str(line.pk),
+            f"{prefix}-0-additions": "0.00",
+            f"{prefix}-0-deductions": "0.00",
+            f"{prefix}-0-adjustment_note": "",
+        }
+        data.update({f"{prefix}-0-{name}": value for name, value in values.items()})
+        return self.client.post(reverse("payroll:update", args=[run.pk]), data)
+
+    def test_adjustment_audit_log_lists_changed_amounts(self):
+        run = self.create_run()
+        line = run.lines.create(employee=self.employee, monthly_salary=self.employee.monthly_salary)
+
+        self.post_adjustments(
+            run, line, additions="1500.00", deductions="250.00", adjustment_note="Travel."
+        )
+
+        details = AuditLog.objects.get(model_name="PayrollRun", action="updated").details
+        self.assertIn("additions EMP-001:", details)
+        self.assertIn("to 1500.00", details)
+        self.assertIn("deductions EMP-001:", details)
+        self.assertIn("to 250.00", details)
+        self.assertNotIn("adjustment explanation", details)
+
+    def test_note_only_change_is_logged_as_explanation_update(self):
+        run = self.create_run()
+        line = run.lines.create(employee=self.employee, monthly_salary=self.employee.monthly_salary)
+
+        self.post_adjustments(run, line, adjustment_note="Clarified earlier entry.")
+
+        details = AuditLog.objects.get(model_name="PayrollRun", action="updated").details
+        self.assertIn("adjustment explanation updated for EMP-001", details)
+
+    def test_unchanged_save_writes_no_audit_entry(self):
+        run = self.create_run()
+        line = run.lines.create(employee=self.employee, monthly_salary=self.employee.monthly_salary)
+
+        response = self.post_adjustments(run, line)
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(AuditLog.objects.filter(action="updated").exists())
+
+    def test_submitted_run_cannot_be_adjusted(self):
+        run = self.create_run()
+        line = run.lines.create(employee=self.employee, monthly_salary=self.employee.monthly_salary)
+        run.submit()
+        self.client.force_login(self.accountant)
+
+        self.assertEqual(self.client.get(reverse("payroll:update", args=[run.pk])).status_code, 403)
+        response = self.client.post(reverse("payroll:update", args=[run.pk]), {"additions": "1.00"})
+
+        self.assertEqual(response.status_code, 403)
+        line.refresh_from_db()
+        self.assertEqual(line.additions, Decimal("0.00"))
+
     def test_multiple_currencies_have_separate_runs_and_totals(self):
         usd_employee = Employee.objects.create(
             employee_number="EMP-USD",
