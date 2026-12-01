@@ -2,6 +2,8 @@
 
 ![Status](https://img.shields.io/badge/status-not%20production--ready-orange)
 ![License](https://img.shields.io/badge/license-MIT-blue)
+[![CI](https://github.com/ragingbacon-51/finance-stock-payroll/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ragingbacon-51/finance-stock-payroll/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
 
 > **Development status:** This project is for demonstration and testing with invented data. It is not production-ready and must not be used for real payroll, employee records, receipts, or financial decisions until legal, statutory, security, and hosting reviews are complete.
 
@@ -59,6 +61,8 @@ Store receipt files privately: never expose `MEDIA_ROOT` or configure a public b
 The permission-checked download view does not protect a public storage URL.
 
 ## Run locally on Windows
+
+Requires Python 3.10 or newer (Django 5.2); CI runs on 3.12.
 
 1. Create and activate a virtual environment:
 
