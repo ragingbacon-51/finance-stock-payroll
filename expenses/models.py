@@ -10,14 +10,14 @@ from django.utils import timezone
 
 def expense_receipt_upload_to(instance, filename):
     extension = Path(filename).suffix.lower()
-    return f'expense_receipts/{uuid4().hex}{extension}'
+    return f"expense_receipts/{uuid4().hex}{extension}"
 
 
 class Expense(models.Model):
     class Status(models.TextChoices):
-        PENDING = 'pending', 'Pending review'
-        APPROVED = 'approved', 'Approved'
-        REJECTED = 'rejected', 'Rejected'
+        PENDING = "pending", "Pending review"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
 
     category = models.CharField(max_length=80)
     description = models.CharField(max_length=500)
@@ -39,12 +39,12 @@ class Expense(models.Model):
     submitted_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name='submitted_expenses',
+        related_name="submitted_expenses",
     )
     reviewed_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         on_delete=models.PROTECT,
-        related_name='reviewed_expenses',
+        related_name="reviewed_expenses",
         null=True,
         blank=True,
     )
@@ -53,39 +53,39 @@ class Expense(models.Model):
     reviewed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        ordering = ['-created_at']
-        permissions = [('review_expense', 'Can review expenses')]
+        ordering = ["-created_at"]
+        permissions = [("review_expense", "Can review expenses")]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0),
-                name='expense_amount_positive',
+                name="expense_amount_positive",
             ),
         ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0),
-                name='expense_amount_positive',
+                name="expense_amount_positive",
             ),
         ]
 
     def __str__(self):
-        return f'{self.category}: {self.amount} ({self.get_status_display()})'
+        return f"{self.category}: {self.amount} ({self.get_status_display()})"
 
-    def approve(self, reviewer, note=''):
+    def approve(self, reviewer, note=""):
         self._validate_review(reviewer)
         cleaned_note = note.strip()
         if len(cleaned_note) > 500:
-            raise ValidationError('The review note must be 500 characters or fewer.')
+            raise ValidationError("The review note must be 500 characters or fewer.")
         self.status = self.Status.APPROVED
         self.reviewed_by = reviewer
         self.review_note = cleaned_note
         self.reviewed_at = timezone.now()
         self.save(
             update_fields=[
-                'status',
-                'reviewed_by',
-                'review_note',
-                'reviewed_at',
+                "status",
+                "reviewed_by",
+                "review_note",
+                "reviewed_at",
             ]
         )
 
@@ -93,9 +93,9 @@ class Expense(models.Model):
         self._validate_review(reviewer)
         cleaned_note = note.strip()
         if not cleaned_note:
-            raise ValidationError('A reason is required to reject an expense.')
+            raise ValidationError("A reason is required to reject an expense.")
         if len(cleaned_note) > 500:
-            raise ValidationError('The review note must be 500 characters or fewer.')
+            raise ValidationError("The review note must be 500 characters or fewer.")
 
         self.status = self.Status.REJECTED
         self.reviewed_by = reviewer
@@ -103,15 +103,15 @@ class Expense(models.Model):
         self.reviewed_at = timezone.now()
         self.save(
             update_fields=[
-                'status',
-                'reviewed_by',
-                'review_note',
-                'reviewed_at',
+                "status",
+                "reviewed_by",
+                "review_note",
+                "reviewed_at",
             ]
         )
 
     def _validate_review(self, reviewer):
         if self.status != self.Status.PENDING:
-            raise ValidationError('Only pending expenses can be reviewed.')
+            raise ValidationError("Only pending expenses can be reviewed.")
         if reviewer.pk == self.submitted_by_id:
-            raise ValidationError('You cannot review your own expense.')
+            raise ValidationError("You cannot review your own expense.")

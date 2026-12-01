@@ -16,15 +16,15 @@ class PayrollLineInline(admin.TabularInline):
 @admin.register(PayrollRun)
 class PayrollRunAdmin(admin.ModelAdmin):
     list_display = (
-        'year',
-        'month',
-        'currency_code',
-        'status',
-        'prepared_by',
-        'approved_by',
-        'paid_at',
+        "year",
+        "month",
+        "currency_code",
+        "status",
+        "prepared_by",
+        "approved_by",
+        "paid_at",
     )
-    list_filter = ('year', 'month', 'currency_code', 'status')
+    list_filter = ("year", "month", "currency_code", "status")
     readonly_fields = [field.name for field in PayrollRun._meta.fields]
     inlines = [PayrollLineInline]
 
