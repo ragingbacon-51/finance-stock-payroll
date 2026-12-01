@@ -42,6 +42,9 @@ class StockMovement(models.Model):
     class Meta:
         ordering = ["-created_at"]
         permissions = [("manage_stock", "Can manage stock")]
+        indexes = [
+            models.Index(fields=["product", "-created_at"], name="movement_product_created_idx"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=Q(quantity__gt=0),

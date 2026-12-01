@@ -82,6 +82,7 @@ class AttendanceRecord(models.Model):
 
     class Meta:
         ordering = ["-date", "employee__last_name", "employee__first_name"]
+        indexes = [models.Index(fields=["date"], name="attendance_date_idx")]
         constraints = [
             models.UniqueConstraint(
                 fields=["employee", "date"],

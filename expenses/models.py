@@ -55,6 +55,10 @@ class Expense(models.Model):
     class Meta:
         ordering = ["-created_at"]
         permissions = [("review_expense", "Can review expenses")]
+        indexes = [
+            models.Index(fields=["-created_at"], name="expense_created_idx"),
+            models.Index(fields=["submitted_by", "-created_at"], name="expense_user_created_idx"),
+        ]
         constraints = [
             models.CheckConstraint(
                 condition=models.Q(amount__gt=0),

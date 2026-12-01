@@ -36,6 +36,36 @@ jobs:
 
   test:
     runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: "ci-only-secret-key-that-is-longer-than-fifty-characters-123456789"
+      DEBUG: "False"
+      ALLOWED_HOSTS: "127.0.0.1,localhost"
+      DATABASE_URL: "postgres://postgres:postgres@localhost:5432/finance_test"
+      REDIS_URL: "redis://localhost:6379/0"
+      # The test client speaks plain HTTP; HTTPS redirects are covered by the docker-stack job.
+      SECURE_SSL_REDIRECT: "False"
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: finance_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
       
@@ -48,19 +78,11 @@ jobs:
       - run: pip install -r requirements.txt
       
       - name: Django system checks
-        env:
-          SECRET_KEY: "ci-only-secret-key-that-is-longer-than-fifty-characters-123456789"
-          DEBUG: "True"
-          ALLOWED_HOSTS: "127.0.0.1,localhost"
         run: |
           python manage.py check
           python manage.py makemigrations --check --dry-run
       
       - name: Run tests
-        env:
-          SECRET_KEY: "ci-only-secret-key-that-is-longer-than-fifty-characters-123456789"
-          DEBUG: "True"
-          ALLOWED_HOSTS: "127.0.0.1,localhost"
         run: python manage.py test
 
   docker-stack:

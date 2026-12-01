@@ -41,6 +41,47 @@ def _can_edit_run(user, run):
     )
 
 
+def _require_editable_run(user, run):
+    if not _can_edit_run(user, run):
+        raise PermissionDenied
+    if run.status not in (PayrollRun.Status.DRAFT, PayrollRun.Status.REJECTED):
+        raise PermissionDenied
+
+
+def _describe_line_changes(form):
+    """Summarise one changed line form for the audit log."""
+    amounts = [
+        f"{field_name} {form.instance.employee.employee_number}: "
+        f"{getattr(form.instance, field_name)} to {form.cleaned_data[field_name]}"
+        for field_name in ("additions", "deductions")
+        if field_name in form.changed_data
+    ]
+    if amounts:
+        return amounts
+    if "adjustment_note" in form.changed_data:
+        return [f"adjustment explanation updated for {form.instance.employee.employee_number}"]
+    return []
+
+
+def _save_adjustments(user, run, formset):
+    # Built before saving, in the same order as before this was extracted from the view.
+    changes = [
+        change
+        for form in formset.forms
+        if form.has_changed()
+        for change in _describe_line_changes(form)
+    ]
+    formset.save()
+    if changes:
+        AuditLog.objects.create(
+            user=user,
+            action="updated",
+            model_name="PayrollRun",
+            object_id=run.pk,
+            details=f"Payroll {run.period_label} changes: {'; '.join(changes)}.",
+        )
+
+
 @login_required
 def payroll_list(request):
     _require_view_permission(request.user)
@@ -132,57 +173,16 @@ def payroll_update(request, pk):
                 PayrollRun.objects.select_for_update(),
                 pk=pk,
             )
-            if not _can_edit_run(request.user, run):
-                raise PermissionDenied
-            if run.status not in (
-                PayrollRun.Status.DRAFT,
-                PayrollRun.Status.REJECTED,
-            ):
-                raise PermissionDenied
+            _require_editable_run(request.user, run)
 
             formset = PayrollLineFormSet(request.POST, instance=run)
             if formset.is_valid():
-                changes = []
-                for form in formset.forms:
-                    if not form.has_changed():
-                        continue
-                    fields = form.cleaned_data
-                    changed_amounts = []
-                    for field_name in ("additions", "deductions"):
-                        if field_name in form.changed_data:
-                            changed_amounts.append(
-                                f"{field_name} {form.instance.employee.employee_number}: "
-                                f"{getattr(form.instance, field_name)} to "
-                                f"{fields[field_name]}"
-                            )
-                    if changed_amounts:
-                        changes.extend(changed_amounts)
-                    elif "adjustment_note" in form.changed_data:
-                        changes.append(
-                            f"adjustment explanation updated for "
-                            f"{form.instance.employee.employee_number}"
-                        )
-
-                formset.save()
-                if changes:
-                    AuditLog.objects.create(
-                        user=request.user,
-                        action="updated",
-                        model_name="PayrollRun",
-                        object_id=run.pk,
-                        details=(f"Payroll {run.period_label} changes: " f'{"; ".join(changes)}.'),
-                    )
+                _save_adjustments(request.user, run, formset)
                 messages.success(request, "Payroll adjustments saved.")
                 return redirect("payroll:detail", pk=run.pk)
     else:
         run = get_object_or_404(PayrollRun, pk=pk)
-        if not _can_edit_run(request.user, run):
-            raise PermissionDenied
-        if run.status not in (
-            PayrollRun.Status.DRAFT,
-            PayrollRun.Status.REJECTED,
-        ):
-            raise PermissionDenied
+        _require_editable_run(request.user, run)
         formset = PayrollLineFormSet(instance=run)
 
     return render(
