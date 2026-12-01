@@ -123,3 +123,35 @@ explicit allowed hosts, secure private storage, and HTTPS. Set
 `X-Forwarded-Proto` and sets it correctly. Review Django's deployment checks, database
 security, backups, user access, and retention settings before going live. The local
 development environment can continue to use `DEBUG=True`.
+
+## Running at scale (containers)
+
+The app ships with a production-style runtime so it can run as several identical instances
+behind a load balancer:
+
+- **gunicorn** (`gunicorn.conf.py`) with worker recycling; tune with `WEB_CONCURRENCY`,
+  `GUNICORN_THREADS`, `GUNICORN_TIMEOUT`.
+- **WhiteNoise** serves compressed static files (`collectstatic` runs in the image build).
+- **PostgreSQL** through `DATABASE_URL`, with connection reuse (`DATABASE_CONN_MAX_AGE`,
+  default 60s, with health checks). With many instances, put PgBouncer or your provider's
+  pooler in front of PostgreSQL.
+- **Redis** (`REDIS_URL`) for the shared cache and sessions, so any instance can serve any
+  user. Without it, a per-process in-memory cache is used, which is fine for one local process.
+- **Probes**: `/healthz/` (liveness, no dependencies) and `/readyz/` (database and cache,
+  returns 503 when either is down). Both are exempt from the HTTPS redirect.
+- **Logs** go to stdout; set `LOG_LEVEL`.
+- Behind a trusted proxy (`TRUST_PROXY_SSL_HEADER=True`), login lockouts use the client IP
+  from `X-Forwarded-For`; set `PROXY_COUNT` to the number of trusted proxies (default 1).
+
+Try the whole stack locally (Caddy TLS proxy, gunicorn, PostgreSQL, Redis) with invented
+data only:
+
+```powershell
+$env:SECRET_KEY = "<50+ random characters>"; $env:POSTGRES_PASSWORD = "<random hex>"
+docker compose up --build            # https://localhost (self-signed certificate)
+```
+
+Uploaded receipts are written to local disk (a Docker volume in this stack). Running
+instances on more than one host needs shared private storage first. This is a rehearsal
+stack, not a hardened deployment, and it does not change the prototype's "not for real
+payroll" status.

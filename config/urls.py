@@ -20,7 +20,11 @@ from django.urls import include, path
 
 from core.views import home, privacy
 
+from . import health
+
 urlpatterns = [
+    path("healthz/", health.liveness, name="healthz"),
+    path("readyz/", health.readiness, name="readyz"),
     path("", home, name="home"),
     path("privacy/", privacy, name="privacy"),
     path("admin/", admin.site.urls),
